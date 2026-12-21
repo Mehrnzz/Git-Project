@@ -1,0 +1,13 @@
+*.opensdf
+*.VC.db
+*.VC.VC.opendb
+*.obj
+*.pch
+*.pdb
+*.ilk
+*.exe
+*.dll
+.vs/
+x64/
+Debug/
+Release/
