@@ -2,6 +2,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "../Core/Config.h"
 #include "../Core/Commit.h"
@@ -37,6 +38,7 @@ namespace mygit::storage
         virtual core::Commit loadCommit(const string& commitId) const = 0;
 
         virtual string readWorkingFile(const string& path) const = 0;
+        virtual vector<string> listWorkingFiles() const = 0;
 
         virtual void saveBlob(
             const string& hash,

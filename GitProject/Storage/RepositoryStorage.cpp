@@ -6,6 +6,7 @@
 #include <sstream>
 #include <iomanip>
 #include <filesystem>
+#include <algorithm>
 
 using namespace std;
 
@@ -265,6 +266,43 @@ namespace mygit::storage
         }
 
         return FileManager::readFile(filePath.string());
+    }
+
+    vector<string> RepositoryStorage::listWorkingFiles() const
+    {
+        filesystem::path root =
+            filesystem::path(metadataPath).parent_path();
+
+        vector<string> files;
+
+        if (!filesystem::exists(root))
+        {
+            return files;
+        }
+
+        for (auto it = filesystem::recursive_directory_iterator(root);
+            it != filesystem::recursive_directory_iterator();
+            ++it)
+        {
+            if (it->is_directory() &&
+                it->path().filename() == ".mygit")
+            {
+                it.disable_recursion_pending();
+                continue;
+            }
+
+            if (it->is_regular_file())
+            {
+                filesystem::path relativePath =
+                    filesystem::relative(it->path(), root);
+
+                files.push_back(relativePath.generic_string());
+            }
+        }
+
+        sort(files.begin(), files.end());
+
+        return files;
     }
 
     void RepositoryStorage::saveBlob(

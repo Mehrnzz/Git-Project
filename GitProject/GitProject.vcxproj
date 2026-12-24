@@ -141,9 +141,13 @@
     <ClCompile Include="Core\TrackedFile.cpp" />
     <ClCompile Include="GitProject.cpp" />
     <ClCompile Include="Service\BranchService.cpp" />
+    <ClCompile Include="Service\CommitService.cpp" />
+    <ClCompile Include="Service\HistoryService.cpp" />
     <ClCompile Include="Service\RepositoryService.cpp" />
+    <ClCompile Include="Service\WorkspaceService.cpp" />
     <ClCompile Include="Storage\Header.cpp" />
     <ClCompile Include="Storage\RepositoryStorage.cpp" />
+    <ClCompile Include="View\ConsoleView.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Algorithms\DiffEngine.h" />
@@ -166,10 +170,14 @@
     <ClInclude Include="DataStructures\MyLinkedList.h" />
     <ClInclude Include="DataStructures\MyPriorityQueue.h" />
     <ClInclude Include="Service\BranchService.h" />
+    <ClInclude Include="Service\CommitService.h" />
+    <ClInclude Include="Service\HistoryService.h" />
     <ClInclude Include="Service\RepositoryService.h" />
+    <ClInclude Include="Service\WorkspaceService.h" />
     <ClInclude Include="Storage\FileManager.h" />
     <ClInclude Include="Storage\IRepositoryStorage.h" />
     <ClInclude Include="Storage\RepositoryStorage.h" />
+    <ClInclude Include="View\ConsoleView.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

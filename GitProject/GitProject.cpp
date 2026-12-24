@@ -1,20 +1,54 @@
-// GitProject.cpp : This file contains the 'main' function. Program execution begins and ends there.
-//
 
+#include "Storage/RepositoryStorage.h"
+#include "Service/RepositoryService.h"
+#include "Service/WorkspaceService.h"
+#include "Service/CommitService.h"
+#include "Service/HistoryService.h"
+#include "View/ConsoleView.h"
+
+#include <filesystem>
 #include <iostream>
 
-int main()
+using namespace std;
+
+int main(int argc, char* argv[])
 {
-    std::cout << "Hello World!\n";
+    try
+    {
+        filesystem::path workingPath =
+            argc > 1
+            ? filesystem::absolute(argv[1])
+            : filesystem::current_path();
+
+        filesystem::path metadataPath = workingPath / ".mygit";
+
+        mygit::storage::RepositoryStorage storage(
+            metadataPath.string()
+        );
+
+        mygit::service::RepositoryService repositoryService(storage);
+        mygit::service::WorkspaceService workspaceService(storage);
+        mygit::service::CommitService commitService(storage);
+        mygit::service::HistoryService historyService(storage);
+
+        bool repositoryInitialized =
+            filesystem::exists(metadataPath / "HEAD");
+
+        mygit::view::ConsoleView console(
+            repositoryService,
+            workspaceService,
+            commitService,
+            historyService,
+            repositoryInitialized
+        );
+
+        console.run();
+    }
+    catch (const exception& ex)
+    {
+        cerr << "Fatal error: " << ex.what() << '\n';
+        return 1;
+    }
+
+    return 0;
 }
-
-// Run program: Ctrl + F5 or Debug > Start Without Debugging menu
-// Debug program: F5 or Debug > Start Debugging menu
-
-// Tips for Getting Started: 
-//   1. Use the Solution Explorer window to add/manage files
-//   2. Use the Team Explorer window to connect to source control
-//   3. Use the Output window to see build output and other messages
-//   4. Use the Error List window to view errors
-//   5. Go to Project > Add New Item to create new code files, or Project > Add Existing Item to add existing code files to the project
-//   6. In the future, to open this project again, go to File > Open > Project and select the .sln file

@@ -38,6 +38,7 @@ namespace mygit::storage
         core::Commit loadCommit(const string& commitId) const override;
 
         string readWorkingFile(const string& path) const override;
+        vector<string> listWorkingFiles() const override;
 
         void saveBlob(
             const string& hash,
