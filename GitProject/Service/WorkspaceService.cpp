@@ -44,6 +44,40 @@ namespace
             extension == ".vsidx" ||
             extension == ".exe";
     }
+
+    string normalizePath(string path)
+    {
+        replace(path.begin(), path.end(), '\\', '/');
+
+        while (path.rfind("./", 0) == 0)
+        {
+            path.erase(0, 2);
+        }
+
+        while (path.size() > 1 && path.back() == '/')
+        {
+            path.pop_back();
+        }
+
+        return path;
+    }
+
+    bool isInsidePath(const string& filePath, const string& targetPath)
+    {
+        if (targetPath == "." || targetPath.empty())
+        {
+            return true;
+        }
+
+        if (filePath == targetPath)
+        {
+            return true;
+        }
+
+        return filePath.size() > targetPath.size() &&
+            filePath.compare(0, targetPath.size(), targetPath) == 0 &&
+            filePath[targetPath.size()] == '/';
+    }
 }
 
 namespace mygit::service
@@ -86,7 +120,6 @@ namespace mygit::service
         }
 
         core::Commit commit = storage.loadCommit(commitId);
-
         const auto& files = commit.getFiles();
 
         return find_if(
@@ -94,7 +127,7 @@ namespace mygit::service
             files.end(),
             [&](const core::TrackedFile& file)
             {
-                return file.getPath() == path;
+                return normalizePath(file.getPath()) == normalizePath(path);
             }
         ) != files.end();
     }
@@ -106,25 +139,149 @@ namespace mygit::service
             throw runtime_error("File path cannot be empty.");
         }
 
-        if (isIgnoredPath(path))
+        string targetPath = normalizePath(path);
+
+        string head = storage.loadHead();
+
+        if (head.find("ref: ") != 0)
         {
-            throw runtime_error("This file is ignored: " + path);
+            throw runtime_error("Invalid HEAD reference.");
         }
 
-        string content = storage.readWorkingFile(path);
-        string contentHash = Hasher::hashBlob(content);
+        string branchName = head.substr(5);
 
-        storage.saveBlob(contentHash, content);
+        while (!branchName.empty() &&
+            (branchName.back() == '\n' || branchName.back() == '\r'))
+        {
+            branchName.pop_back();
+        }
+
+        string commitId = storage.loadBranchRef(branchName);
+
+        while (!commitId.empty() &&
+            (commitId.back() == '\n' || commitId.back() == '\r'))
+        {
+            commitId.pop_back();
+        }
+
+        vector<core::TrackedFile> trackedFiles;
+
+        if (!commitId.empty())
+        {
+            core::Commit commit = storage.loadCommit(commitId);
+            trackedFiles = commit.getFiles();
+        }
+
+        vector<string> workingFiles = storage.listWorkingFiles();
+
+        workingFiles.erase(
+            remove_if(
+                workingFiles.begin(),
+                workingFiles.end(),
+                [](const string& file)
+                {
+                    return isIgnoredPath(file);
+                }
+            ),
+            workingFiles.end()
+        );
 
         core::StagingArea stagingArea = storage.loadStagingArea();
+        bool matched = false;
 
-        string changeType = isTracked(path) ? "MODIFIED" : "ADDED";
+        for (const auto& filePath : workingFiles)
+        {
+            string normalizedFilePath = normalizePath(filePath);
 
-        stagingArea.addOrUpdate(
-            path,
-            changeType,
-            contentHash
-        );
+            if (!isInsidePath(normalizedFilePath, targetPath))
+            {
+                continue;
+            }
+
+            matched = true;
+
+            string content = storage.readWorkingFile(filePath);
+            string contentHash = Hasher::hashBlob(content);
+
+            auto tracked = find_if(
+                trackedFiles.begin(),
+                trackedFiles.end(),
+                [&](const core::TrackedFile& file)
+                {
+                    return normalizePath(file.getPath()) == normalizedFilePath;
+                }
+            );
+
+            if (tracked != trackedFiles.end() &&
+                tracked->getContentHash() == contentHash)
+            {
+                stagingArea.remove(filePath);
+                continue;
+            }
+
+            storage.saveBlob(contentHash, content);
+
+            string changeType =
+                tracked != trackedFiles.end() ? "MODIFIED" : "ADDED";
+
+            stagingArea.addOrUpdate(
+                filePath,
+                changeType,
+                contentHash
+            );
+        }
+
+        for (const auto& file : trackedFiles)
+        {
+            string trackedPath = normalizePath(file.getPath());
+
+            if (!isInsidePath(trackedPath, targetPath))
+            {
+                continue;
+            }
+
+            auto workingFile = find_if(
+                workingFiles.begin(),
+                workingFiles.end(),
+                [&](const string& currentPath)
+                {
+                    return normalizePath(currentPath) == trackedPath;
+                }
+            );
+
+            if (workingFile == workingFiles.end())
+            {
+                matched = true;
+                stagingArea.markDeleted(file.getPath());
+            }
+        }
+
+        const auto stagedFiles = stagingArea.getFiles();
+
+        for (const auto& stagedFile : stagedFiles)
+        {
+            if (stagedFile.changeType != "ADDED" ||
+                !isInsidePath(normalizePath(stagedFile.path), targetPath))
+            {
+                continue;
+            }
+
+            auto workingFile = find(
+                workingFiles.begin(),
+                workingFiles.end(),
+                stagedFile.path
+            );
+
+            if (workingFile == workingFiles.end())
+            {
+                stagingArea.remove(stagedFile.path);
+            }
+        }
+
+        if (!matched)
+        {
+            throw runtime_error("No matching files found: " + path);
+        }
 
         storage.saveStagingArea(stagingArea);
     }
@@ -136,21 +293,135 @@ namespace mygit::service
             throw runtime_error("File path cannot be empty.");
         }
 
-        core::StagingArea stagingArea = storage.loadStagingArea();
+        string normalizedPath = normalizePath(path);
+        filesystem::path relativePath(normalizedPath);
 
-        if (!isTracked(path))
+        if (relativePath.is_absolute())
         {
-            if (!stagingArea.remove(path))
-            {
-                throw runtime_error("File is not tracked: " + path);
-            }
-
-            storage.saveStagingArea(stagingArea);
-            return;
+            throw runtime_error("Absolute paths are not allowed.");
         }
 
-        stagingArea.markDeleted(path);
+        for (const auto& part : relativePath)
+        {
+            if (part == ".." || part == ".mygit")
+            {
+                throw runtime_error("Invalid file path.");
+            }
+        }
+
+        if (isIgnoredPath(normalizedPath))
+        {
+            throw runtime_error("This path cannot be removed.");
+        }
+
+        core::StagingArea stagingArea = storage.loadStagingArea();
+        bool tracked = isTracked(normalizedPath);
+
+        auto stagedFile = find_if(
+            stagingArea.getFiles().begin(),
+            stagingArea.getFiles().end(),
+            [&](const core::StagedFile& file)
+            {
+                return normalizePath(file.path) == normalizedPath;
+            }
+        );
+
+        bool staged = stagedFile != stagingArea.getFiles().end();
+
+        if (!tracked && !staged)
+        {
+            throw runtime_error("File is not tracked or staged: " + path);
+        }
+
+        if (!tracked && stagedFile->changeType != "ADDED")
+        {
+            throw runtime_error("File is not tracked or staged as a new file: " + path);
+        }
+
+        string stagedPath = staged ? stagedFile->path : normalizedPath;
+
+        storage.removeWorkingFile(normalizedPath);
+
+        if (tracked)
+        {
+            stagingArea.markDeleted(normalizedPath);
+        }
+        else
+        {
+            stagingArea.remove(stagedPath);
+        }
+
         storage.saveStagingArea(stagingArea);
+    }
+
+    vector<string> WorkspaceService::listTrackedFiles() const
+    {
+        string head = storage.loadHead();
+
+        if (head.find("ref: ") != 0)
+        {
+            throw runtime_error("Invalid HEAD reference.");
+        }
+
+        string branchName = head.substr(5);
+
+        while (!branchName.empty() &&
+            (branchName.back() == '\n' || branchName.back() == '\r'))
+        {
+            branchName.pop_back();
+        }
+
+        if (branchName.empty())
+        {
+            throw runtime_error("Branch name is empty.");
+        }
+
+        string commitId = storage.loadBranchRef(branchName);
+
+        while (!commitId.empty() &&
+            (commitId.back() == '\n' || commitId.back() == '\r'))
+        {
+            commitId.pop_back();
+        }
+
+        vector<string> result;
+
+        if (!commitId.empty())
+        {
+            core::Commit commit = storage.loadCommit(commitId);
+
+            for (const auto& file : commit.getFiles())
+            {
+                result.push_back(file.getPath());
+            }
+        }
+
+        core::StagingArea stagingArea = storage.loadStagingArea();
+
+        for (const auto& file : stagingArea.getFiles())
+        {
+            auto existing = find(
+                result.begin(),
+                result.end(),
+                file.path
+            );
+
+            if (file.changeType == "DELETED")
+            {
+                if (existing != result.end())
+                {
+                    result.erase(existing);
+                }
+            }
+            else if (existing == result.end())
+            {
+                result.push_back(file.path);
+            }
+        }
+
+        sort(result.begin(), result.end());
+
+        return result;
     }
 
     string WorkspaceService::getStatus() const
@@ -192,7 +463,6 @@ namespace mygit::service
         }
 
         core::StagingArea stagingArea = storage.loadStagingArea();
-
         vector<string> workingFiles = storage.listWorkingFiles();
 
         workingFiles.erase(
@@ -208,7 +478,6 @@ namespace mygit::service
         );
 
         ostringstream output;
-
         output << "On branch " << branchName << "\n";
 
         bool hasStaged = false;
@@ -230,18 +499,7 @@ namespace mygit::service
 
         for (const auto& file : trackedFiles)
         {
-            bool staged = false;
-
-            for (const auto& stagedFile : stagingArea.getFiles())
-            {
-                if (stagedFile.path == file.getPath())
-                {
-                    staged = true;
-                    break;
-                }
-            }
-
-            if (staged)
+            if (stagingArea.contains(file.getPath()))
             {
                 continue;
             }
@@ -284,7 +542,6 @@ namespace mygit::service
         for (const auto& path : workingFiles)
         {
             bool tracked = false;
-            bool staged = false;
 
             for (const auto& file : trackedFiles)
             {
@@ -295,14 +552,7 @@ namespace mygit::service
                 }
             }
 
-            for (const auto& file : stagingArea.getFiles())
-            {
-                if (file.path == path)
-                {
-                    staged = true;
-                    break;
-                }
-            }
+            bool staged = stagingArea.contains(path);
 
             if (!tracked && !staged)
             {

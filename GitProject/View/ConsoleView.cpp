@@ -67,6 +67,8 @@ namespace mygit::view
         cout << "  git init\n";
         cout << "  git register \"name\" email\n";
         cout << "  git add <file_path>\n";
+        cout << "  git rm <file_path>\n";
+        cout << "  git ls-files\n";
         cout << "  git commit -m \"message\"\n";
         cout << "  git status\n";
         cout << "  git log\n";
@@ -147,6 +149,42 @@ namespace mygit::view
             workspaceService.addFile(args[2]);
 
             cout << "File staged: " << args[2] << '\n';
+            return;
+        }
+
+        if (command == "rm")
+        {
+            if (args.size() != 3)
+            {
+                throw runtime_error("Usage: git rm <file_path>");
+            }
+
+            workspaceService.removeFile(args[2]);
+
+            cout << "File removed: " << args[2] << '\n';
+            return;
+        }
+
+        if (command == "ls-files")
+        {
+            if (args.size() != 2)
+            {
+                throw runtime_error("Usage: git ls-files");
+            }
+
+            vector<string> files = workspaceService.listTrackedFiles();
+
+            if (files.empty())
+            {
+                cout << "No tracked files.\n";
+                return;
+            }
+
+            for (const auto& file : files)
+            {
+                cout << file << '\n';
+            }
+
             return;
         }
 

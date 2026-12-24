@@ -2,6 +2,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 #include "../Storage/IRepositoryStorage.h"
 
 using namespace std;
@@ -20,6 +21,7 @@ namespace mygit::service
 
         void addFile(const string& path);
         void removeFile(const string& path);
+        vector<string> listTrackedFiles() const;
         string getStatus() const;
     };
 }

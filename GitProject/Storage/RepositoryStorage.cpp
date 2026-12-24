@@ -12,8 +12,7 @@ using namespace std;
 
 namespace mygit::storage
 {
-    RepositoryStorage::RepositoryStorage(
-        const string& metadataPath)
+    RepositoryStorage::RepositoryStorage(const string& metadataPath)
     {
         this->metadataPath = metadataPath;
     }
@@ -35,41 +34,24 @@ namespace mygit::storage
 
         saveHead("ref: main");
 
-        FileManager::writeFile(
-            metadataPath + "/refs/heads/main",
-            ""
-        );
-
-        FileManager::writeFile(
-            metadataPath + "/MERGE_STATE",
-            ""
-        );
-
-        FileManager::writeFile(
-            metadataPath + "/staging/index",
-            "0\n"
-        );
+        FileManager::writeFile(metadataPath + "/refs/heads/main", "");
+        FileManager::writeFile(metadataPath + "/MERGE_STATE", "");
+        FileManager::writeFile(metadataPath + "/staging/index", "0\n");
     }
 
-    void RepositoryStorage::saveConfig(
-        const core::Config& config)
+    void RepositoryStorage::saveConfig(const core::Config& config)
     {
         string content;
-
         content += "user.name=" + config.getUserName() + "\n";
         content += "user.email=" + config.getUserEmail() + "\n";
         content += "remote.path=" + config.getRemotePath() + "\n";
 
-        FileManager::writeFile(
-            metadataPath + "/config",
-            content
-        );
+        FileManager::writeFile(metadataPath + "/config", content);
     }
 
     core::Config RepositoryStorage::loadConfig() const
     {
         core::Config config;
-
         string path = metadataPath + "/config";
 
         if (!FileManager::exists(path))
@@ -79,7 +61,6 @@ namespace mygit::storage
 
         string content = FileManager::readFile(path);
         stringstream stream(content);
-
         string line;
 
         while (getline(stream, line))
@@ -95,17 +76,11 @@ namespace mygit::storage
             string value = line.substr(separator + 1);
 
             if (key == "user.name")
-            {
                 config.setUserName(value);
-            }
             else if (key == "user.email")
-            {
                 config.setUserEmail(value);
-            }
             else if (key == "remote.path")
-            {
                 config.setRemotePath(value);
-            }
         }
 
         return config;
@@ -113,17 +88,12 @@ namespace mygit::storage
 
     void RepositoryStorage::saveHead(const string& head)
     {
-        FileManager::writeFile(
-            metadataPath + "/HEAD",
-            head
-        );
+        FileManager::writeFile(metadataPath + "/HEAD", head);
     }
 
     string RepositoryStorage::loadHead() const
     {
-        return FileManager::readFile(
-            metadataPath + "/HEAD"
-        );
+        return FileManager::readFile(metadataPath + "/HEAD");
     }
 
     void RepositoryStorage::saveBranchRef(
@@ -136,8 +106,7 @@ namespace mygit::storage
         );
     }
 
-    string RepositoryStorage::loadBranchRef(
-        const string& branchName) const
+    string RepositoryStorage::loadBranchRef(const string& branchName) const
     {
         return FileManager::readFile(
             metadataPath + "/refs/heads/" + branchName
@@ -149,12 +118,9 @@ namespace mygit::storage
         return metadataPath;
     }
 
-    void RepositoryStorage::saveCommit(
-        const core::Commit& commit)
+    void RepositoryStorage::saveCommit(const core::Commit& commit)
     {
-        string commitPath =
-            metadataPath + "/commits/" + commit.getId();
-
+        string commitPath = metadataPath + "/commits/" + commit.getId();
         FileManager::createDirectory(commitPath);
 
         stringstream stream;
@@ -167,7 +133,6 @@ namespace mygit::storage
         stream << quoted(commit.getParentId()) << "\n";
 
         const auto& files = commit.getFiles();
-
         stream << files.size() << "\n";
 
         for (const auto& file : files)
@@ -178,18 +143,13 @@ namespace mygit::storage
             stream << file.hasPhysicalCopy() << "\n";
         }
 
-        FileManager::writeFile(
-            commitPath + "/metadata.txt",
-            stream.str()
-        );
+        FileManager::writeFile(commitPath + "/metadata.txt", stream.str());
     }
 
-    core::Commit RepositoryStorage::loadCommit(
-        const string& commitId) const
+    core::Commit RepositoryStorage::loadCommit(const string& commitId) const
     {
         string commitPath =
-            metadataPath + "/commits/" +
-            commitId + "/metadata.txt";
+            metadataPath + "/commits/" + commitId + "/metadata.txt";
 
         if (!FileManager::exists(commitPath))
         {
@@ -197,7 +157,6 @@ namespace mygit::storage
         }
 
         string content = FileManager::readFile(commitPath);
-
         stringstream stream(content);
 
         string id;
@@ -251,8 +210,7 @@ namespace mygit::storage
         return commit;
     }
 
-    string RepositoryStorage::readWorkingFile(
-        const string& path) const
+    string RepositoryStorage::readWorkingFile(const string& path) const
     {
         filesystem::path root =
             filesystem::path(metadataPath).parent_path();
@@ -266,6 +224,39 @@ namespace mygit::storage
         }
 
         return FileManager::readFile(filePath.string());
+    }
+
+    void RepositoryStorage::removeWorkingFile(const string& path)
+    {
+        namespace fs = std::filesystem;
+
+        fs::path relativePath(path);
+
+        if (relativePath.empty() || relativePath.is_absolute())
+        {
+            throw runtime_error("Invalid working file path.");
+        }
+
+        for (const auto& part : relativePath)
+        {
+            if (part == ".." || part == ".mygit")
+            {
+                throw runtime_error("Invalid working file path.");
+            }
+        }
+
+        fs::path root = fs::path(metadataPath).parent_path();
+        fs::path filePath = (root / relativePath).lexically_normal();
+
+        if (!fs::exists(filePath) || !fs::is_regular_file(filePath))
+        {
+            throw runtime_error("Working file not found: " + path);
+        }
+
+        if (!fs::remove(filePath))
+        {
+            throw runtime_error("Could not remove working file: " + path);
+        }
     }
 
     vector<string> RepositoryStorage::listWorkingFiles() const
@@ -310,20 +301,14 @@ namespace mygit::storage
         const string& content)
     {
         string blobDirectory = metadataPath + "/objects";
-
         FileManager::createDirectory(blobDirectory);
 
-        FileManager::writeFile(
-            blobDirectory + "/" + hash,
-            content
-        );
+        FileManager::writeFile(blobDirectory + "/" + hash, content);
     }
 
-    string RepositoryStorage::loadBlob(
-        const string& hash) const
+    string RepositoryStorage::loadBlob(const string& hash) const
     {
-        string blobPath =
-            metadataPath + "/objects/" + hash;
+        string blobPath = metadataPath + "/objects/" + hash;
 
         if (!FileManager::exists(blobPath))
         {
@@ -337,7 +322,6 @@ namespace mygit::storage
         const core::StagingArea& stagingArea)
     {
         stringstream stream;
-
         const auto& files = stagingArea.getFiles();
 
         stream << files.size() << "\n";
@@ -358,9 +342,7 @@ namespace mygit::storage
     core::StagingArea RepositoryStorage::loadStagingArea() const
     {
         core::StagingArea stagingArea;
-
-        string stagingPath =
-            metadataPath + "/staging/index";
+        string stagingPath = metadataPath + "/staging/index";
 
         if (!FileManager::exists(stagingPath))
         {
@@ -368,7 +350,6 @@ namespace mygit::storage
         }
 
         string content = FileManager::readFile(stagingPath);
-
         stringstream stream(content);
 
         size_t fileCount = 0;
@@ -384,11 +365,7 @@ namespace mygit::storage
             stream >> quoted(changeType);
             stream >> quoted(contentHash);
 
-            stagingArea.addOrUpdate(
-                path,
-                changeType,
-                contentHash
-            );
+            stagingArea.addOrUpdate(path, changeType, contentHash);
         }
 
         return stagingArea;
